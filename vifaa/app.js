@@ -2,6 +2,7 @@ import { fungua } from './store.js';
 import {
   HALI, VIZIDISHO_MSINGI, iso, addDays, sikuKati, kizidisho, jumlaMstari, jumlaStoo,
   upatikanaji, upungufuWaEvent, hesabuQuote, tsh, simuWa,
+  fedhaZaEvent, mapatoYaKifaa, NJIA_MALIPO, AINA_GHARAMA,
 } from './logic.js';
 
 const $ = s => document.querySelector(s);
@@ -14,13 +15,14 @@ const tarehe = d => {
 };
 
 const S = {
-  db: null, duka: null, stoo: [], vifaa: [], serials: [], wateja: [], events: [], quotes: [], mip: {},
+  db: null, duka: null, stoo: [], vifaa: [], serials: [], wateja: [], events: [], quotes: [], invoices: [], malipo: [], gharama: [], mip: {},
   tab: 'events', chujio: 'hai', ratibaStoo: null, ratibaAnza: null,
 };
 const MASHARTI = 'Asilimia 50 kabla ya event, salio siku ya event.';
 const UJUMBE = 'Asante kwa kutuchagua. Ifuatayo ni nukuu ya huduma ya vifaa kwa event yako.';
 const mip = () => ({ vizidisho: VIZIDISHO_MSINGI, validSiku: 14, vat: 0, ulizoInashikilia: true, masharti: MASHARTI, ujumbe: UJUMBE, ...S.mip });
 const ctx = () => ({ vifaa: S.vifaa, events: S.events, serials: S.serials, mipangilio: mip() });
+const fctx = () => ({ vifaa: S.vifaa, mipangilio: mip(), invoices: S.invoices, malipo: S.malipo, gharama: S.gharama });
 const mwenye = () => S.duka && S.db && S.duka.mmiliki === S.db.user.uid;
 
 function toast(msg, muda = 2600) {
@@ -56,6 +58,9 @@ async function anza() {
   sik('ukWateja', 'wateja', list => list.sort((a, b) => (a.jina || '').localeCompare(b.jina || '')));
   sik('ukEvents', 'events', list => list.sort((a, b) => (b.matumiziAnza || '').localeCompare(a.matumiziAnza || '')));
   sik('ukQuotes', 'quotes');
+  sik('ukInvoices', 'invoices');
+  sik('ukMalipo', 'malipo', list => list.sort((a, b) => (a.tarehe || '').localeCompare(b.tarehe || '')));
+  sik('ukGharama', 'gharama', list => list.sort((a, b) => (a.tarehe || '').localeCompare(b.tarehe || '')));
   sik('ukMipangilio', 'mipList', list => { S.mip = (list.find(x => x.id === 'main') || {}); });
 
   document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => { S.tab = b.dataset.tab; chora(); scrollTo(0, 0); }));
@@ -107,11 +112,28 @@ function viewEvents() {
         <i class="${(e.mistari || []).length ? 'ok' : ''}" title="Vifaa">Vifaa</i>
         <i class="${pungu.length ? 'bad' : (e.mistari || []).length ? 'ok' : ''}" title="Stoo">${pungu.length ? 'Upungufu' : 'Stoo'}</i>
         <i class="${quotes.length ? 'ok' : ''}" title="Quotation">Quotation${quotes.length > 1 ? ' v' + quotes.length : ''}</i>
-      </span><b>${tsh(q.jumla)}</b></div>
+        ${(() => { const f = fedhaZaEvent(e, fctx()); return f.invoice || f.imelipwa ? `<i class="${f.salio <= 0 ? 'ok' : f.imelipwa ? 'part' : ''}" title="Malipo">${f.salio <= 0 ? 'Imelipwa' : 'Imelipwa ' + f.asilimia + '%'}</i>` : ''; })()}
+      </span><b>${tsh(fedhaZaEvent(e, fctx()).jumla)}</b></div>
     </button>`;
   }).join('') || `<p class="empty">Hakuna event hapa. Bonyeza "Event mpya" kuanza.</p>`;
   return `<div class="bar"><h2>Events</h2><button class="btn" id="eventMpya">+ Event mpya</button></div>
+    ${muhtasariFedha()}
     <div class="chips">${chips}</div><div class="list">${cards}</div>`;
+}
+
+function muhtasariFedha() {
+  const mwezi = leo().slice(0, 7);
+  const hai = S.events.filter(e => e.hali !== 'imefutwa');
+  const zaMwezi = hai.filter(e => (e.matumiziAnza || '').slice(0, 7) === mwezi && e.hali === 'imethibitishwa');
+  const f = zaMwezi.map(e => fedhaZaEvent(e, fctx()));
+  const madeni = hai.filter(e => e.hali === 'imethibitishwa').map(e => fedhaZaEvent(e, fctx())).filter(x => x.salio > 0 && x.imelipwa + x.salio > 0);
+  const jumla = f.reduce((a, x) => a + x.jumla, 0), imelipwa = f.reduce((a, x) => a + x.imelipwa, 0), faida = f.reduce((a, x) => a + x.faida, 0);
+  if (!zaMwezi.length && !madeni.length) return '';
+  return `<div class="summary">
+    <div><span>Mwezi huu (zilizothibitishwa)</span><b>${tsh(jumla)}</b><small>Imelipwa ${tsh(imelipwa)}</small></div>
+    ${mwenye() ? `<div><span>Faida ya mwezi</span><b>${tsh(faida)}</b><small>baada ya gharama za event</small></div>` : ''}
+    <div class="${madeni.length ? 'warn' : ''}"><span>Madeni ya wateja</span><b>${tsh(madeni.reduce((a, x) => a + x.salio, 0))}</b><small>event ${madeni.length}</small></div>
+  </div>`;
 }
 
 function viewVifaa() {
@@ -125,6 +147,7 @@ function viewVifaa() {
     const mbovu = v.aina === 'serial' ? S.serials.filter(s => s.kifaaId === v.id && s.hali && s.hali !== 'kizima').length : 0;
     return `${head}<button class="card" data-kifaa="${esc(v.id)}">
       <div class="row1"><b>${esc(v.jina)}</b><span>${tsh(v.beiSiku)}/siku</span></div>
+      ${(() => { if (!mwenye() || !v.beiNunua) return ''; const r = mapatoYaKifaa(v, { ...ctx(), hadi: leo() }); return `<div class="roi"><i style="width:${Math.min(100, r.asilimia || 0)}%"></i></div><div class="row2">Kimerudisha ${r.asilimia}% ya gharama yake (${tsh(r.mapato)} kati ya ${tsh(r.gharama)})</div>`; })()}
       <div class="row2">${v.aina === 'serial' ? 'Kimoja kimoja (serial)' : 'Kwa idadi'} · ${idadi || 'Hakuna stoo'}${mbovu ? ` · <span class="badtxt">${mbovu} kibovu/kimepotea</span>` : ''}</div>
     </button>`;
   }).join('') || `<p class="empty">Bado hujaweka kifaa. Anza na kifaa chako cha kwanza, mfano Moving Head.</p>`;
@@ -191,6 +214,7 @@ function viewMipangilio() {
       <label>VAT (%)<input type="number" min="0" step="0.5" name="vat" value="${esc(m.vat)}"></label>
     </div>
     <label class="full">Masharti ya malipo<textarea name="masharti" rows="2">${esc(m.masharti)}</textarea></label>
+    <label class="full">Jinsi ya kulipa (inaonekana kwenye invoice)<textarea name="maelekezo" rows="2" placeholder="mfano: M-Pesa 0765 871 478 (Samweli Zakaria)">${esc(m.maelekezo || '')}</textarea></label>
     <label class="full">Ujumbe kwa mteja (juu ya quotation)<textarea name="ujumbe" rows="2">${esc(m.ujumbe)}</textarea></label>
     <h3>Stoo na upatikanaji</h3>
     <label class="check"><input type="checkbox" name="ulizoInashikilia" ${m.ulizoInashikilia !== false ? 'checked' : ''}> Event ya "Ulizo" inashikilia vifaa (Inasubiri na Imethibitishwa zinashikilia kila mara)</label>
@@ -257,6 +281,7 @@ function wiringMip() {
       vat: Math.max(0, Number(fd.get('vat')) || 0),
       masharti: String(fd.get('masharti') || '').trim(),
       ujumbe: String(fd.get('ujumbe') || '').trim(),
+      maelekezo: String(fd.get('maelekezo') || '').trim(),
       ulizoInashikilia: fd.get('ulizoInashikilia') === 'on',
     };
     const ok = await salama(() => S.db.weka('ukMipangilio', 'main', data));
@@ -400,6 +425,17 @@ function kifaaKimoja(id) {
   const s = sheet(`<h2>${esc(v.jina)}</h2>
     <p class="sub">${esc(v.kundi || '')}${v.kundiDogo ? ' · ' + esc(v.kundiDogo) : ''} · ${tsh(v.beiSiku)}/siku${mwenye() && v.beiNunua ? ' · ununuzi ' + tsh(v.beiNunua) : ''}</p>
     <div class="stat">${S.stoo.map(st => `<div><b>${jumlaStoo(v, st.id, S.serials)}</b><span>${esc(st.jina)}</span></div>`).join('')}</div>
+    ${(() => {
+      if (!mwenye()) return '';
+      const r = mapatoYaKifaa(v, { ...ctx(), hadi: leo() });
+      if (!v.beiNunua) return '<p class="hint">Weka bei ya kununua (Badilisha) ili uone kama kifaa hiki kimerudisha pesa yake.</p>';
+      return `<div class="box roiBox"><h3>Kimerudisha pesa yake?</h3>
+        <div class="roi big"><i style="width:${Math.min(100, r.asilimia)}%"></i></div>
+        <div class="kv"><span>Gharama ya kununua (${r.vipande} × ${tsh(v.beiNunua)})</span><b>${tsh(r.gharama)}</b></div>
+        <div class="kv"><span>Mapato kutoka event ${r.idadiEvents} zilizokamilika (siku ${r.siku})</span><b>${tsh(r.mapato)}</b></div>
+        <div class="kv"><span>${r.salio > 0 ? 'Bado kurudisha' : 'Faida juu ya gharama'}</span><b class="${r.salio > 0 ? '' : 'oktxt'}">${tsh(Math.abs(r.salio))}</b></div>
+        <p class="hint">${r.asilimia >= 100 ? 'Kimeshalipa gharama yake.' : `Kimerudisha ${r.asilimia}%.`} Hesabu inatumia event zilizothibitishwa na kumalizika tu; gharama za usafiri na vijana ziko kwenye faida ya kila event.</p></div>`;
+    })()}
     <div class="actions left"><button class="ghost" id="kfBadilisha">Badilisha</button></div>
     ${v.aina === 'serial' ? `<h3>Serial (${sers.length})</h3>
       <div class="serList">${sers.map(sr => `<div class="ser"><b>${esc(sr.namba)}</b>
@@ -456,6 +492,7 @@ function fomuEvent(e) {
       <label class="full">Maelezo ya ndani (mteja hayaoni)<textarea name="maelezo" rows="2">${esc(E.maelezo)}</textarea></label>
       <div class="actions">${e && e.id ? '<button type="button" class="ghost danger" id="evFuta">Futa</button>' : ''}<button type="button" class="ghost" id="evQuote">Tengeneza quotation</button><button class="btn" type="submit">Hifadhi</button></div>
     </form>
+    ${e && e.id ? '<div id="fedhaBox"></div>' : ''}
     ${quotes.length ? `<h3>Quotation zilizotolewa</h3><div class="list">${quotes.map(q => `<button class="card" data-quote="${esc(q.id)}"><div class="row1"><b>Q-${String(q.namba).padStart(4, '0')} · toleo ${q.toleo}</b><span>${tsh(q.jumla)}</span></div><div class="row2">${esc(tarehe(q.tarehe))} · inadumu hadi ${esc(tarehe(q.validHadi))}</div></button>`).join('')}</div>` : ''}`);
   const f = s.querySelector('#evForm');
 
@@ -584,6 +621,99 @@ function fomuEvent(e) {
   });
   s.querySelectorAll('[data-quote]').forEach(b => b.addEventListener('click', () => onyeshaQuote(S.quotes.find(q => q.id === b.dataset.quote))));
   chiniLines();
+  if (e && e.id) choraFedha(e.id, hifadhi);
+}
+
+// ---------- invoice, malipo, gharama, faida ----------
+function choraFedha(eventId, hifadhiEvent) {
+  const box = document.getElementById('fedhaBox');
+  if (!box) return;
+  const e = S.events.find(x => x.id === eventId);
+  if (!e) return;
+  const f = fedhaZaEvent(e, fctx());
+  const malipo = S.malipo.filter(m => m.eventId === eventId);
+  const gharama = S.gharama.filter(g => g.eventId === eventId);
+  const nambaI = f.invoice ? `INV-${String(f.invoice.namba).padStart(4, '0')}` : '';
+  box.innerHTML = `<h3>Malipo${mwenye() ? ' na faida' : ''}</h3>
+    <div class="box">
+      <div class="roi big"><i style="width:${Math.min(100, Math.max(0, f.asilimia))}%"></i></div>
+      <div class="kv"><span>${f.invoice ? 'Invoice ' + nambaI : 'Thamani ya event'}</span><b>${tsh(f.jumla)}</b></div>
+      <div class="kv"><span>Imelipwa (${f.asilimia}%)</span><b class="oktxt">${tsh(f.imelipwa)}</b></div>
+      <div class="kv"><span>Salio</span><b class="${f.salio > 0 ? 'badtxt' : ''}">${tsh(f.salio)}</b></div>
+      <div class="actions left">${f.invoice ? `<button type="button" class="ghost" id="fInvFungua">Fungua ${nambaI}</button><button type="button" class="ghost" id="fInvSasisha">Sasisha invoice</button>` : '<button type="button" class="btn" id="fInvMpya">Tengeneza invoice</button>'}</div>
+      <h3>Malipo yaliyopokelewa</h3>
+      ${malipo.map(m => `<div class="kv pay"><span>${esc(tarehe(m.tarehe))} · ${esc(m.njia)}${m.efd ? ' · EFD ' + esc(m.efd) : ''}${m.maelezo ? ' · ' + esc(m.maelezo) : ''}</span><b>${tsh(m.kiasi)}</b>${mwenye() ? `<button type="button" class="x" data-malipo-futa="${esc(m.id)}" aria-label="Futa">×</button>` : ''}</div>`).join('') || '<p class="hint">Bado hakuna malipo.</p>'}
+      <form class="mini" id="malipoForm">
+        <input type="number" name="kiasi" min="1" inputmode="numeric" placeholder="Kiasi (TSh)" required value="${f.salio > 0 ? f.salio : ''}">
+        <select name="njia">${NJIA_MALIPO.map(n => `<option>${esc(n)}</option>`).join('')}</select>
+        <input type="date" name="tarehe" value="${leo()}">
+        <input name="efd" placeholder="Namba ya risiti ya EFD">
+        <button class="btn sm">+ Pokea malipo</button>
+      </form>
+      ${mwenye() ? `<h3>Gharama za event</h3>
+      ${gharama.map(g => `<div class="kv pay"><span>${esc(g.aina)}${g.maelezo ? ' · ' + esc(g.maelezo) : ''}</span><b>${tsh(g.kiasi)}</b><button type="button" class="x" data-gharama-futa="${esc(g.id)}" aria-label="Futa">×</button></div>`).join('') || '<p class="hint">Bado hakuna gharama. Weka usafiri, vijana, mafuta n.k.</p>'}
+      <form class="mini" id="gharamaForm">
+        <select name="aina">${AINA_GHARAMA.map(n => `<option>${esc(n)}</option>`).join('')}</select>
+        <input type="number" name="kiasi" min="1" inputmode="numeric" placeholder="Kiasi (TSh)" required>
+        <input name="maelezo" placeholder="Maelezo (si lazima)">
+        <button class="btn sm">+ Gharama</button>
+      </form>
+      <div class="faida"><div class="kv"><span>Mapato (bila VAT)</span><b>${tsh(f.faida + f.gharama)}</b></div>
+        <div class="kv"><span>Gharama</span><b>− ${tsh(f.gharama)}</b></div>
+        <div class="kv big"><span>Faida ya event</span><b class="${f.faida >= 0 ? 'oktxt' : 'badtxt'}">${tsh(f.faida)} (${f.faidaAsilimia}%)</b></div></div>` : ''}
+    </div>`;
+  const baadaye = () => setTimeout(() => choraFedha(eventId, hifadhiEvent), 250);
+  const mf = box.querySelector('#malipoForm');
+  mf.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const fd = new FormData(mf);
+    const data = { eventId, kiasi: Number(fd.get('kiasi')) || 0, njia: fd.get('njia'), tarehe: fd.get('tarehe') || leo(), efd: String(fd.get('efd') || '').trim(), imeundwa: Date.now(), na: S.db.user.email };
+    if (data.kiasi <= 0) return;
+    const ok = await salama(() => S.db.ongeza('ukMalipo', data));
+    if (ok !== null) { toast('Malipo ya ' + tsh(data.kiasi) + ' yamepokelewa'); baadaye(); }
+  });
+  const gf = box.querySelector('#gharamaForm');
+  if (gf) gf.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const fd = new FormData(gf);
+    const data = { eventId, aina: fd.get('aina'), kiasi: Number(fd.get('kiasi')) || 0, maelezo: String(fd.get('maelezo') || '').trim(), tarehe: leo(), imeundwa: Date.now(), na: S.db.user.email };
+    if (data.kiasi <= 0) return;
+    const ok = await salama(() => S.db.ongeza('ukGharama', data));
+    if (ok !== null) { toast('Gharama imeongezwa'); baadaye(); }
+  });
+  box.querySelectorAll('[data-malipo-futa]').forEach(b => b.addEventListener('click', async () => { if (confirm('Futa malipo haya?')) { await salama(() => S.db.futa('ukMalipo', b.dataset.malipoFuta)); baadaye(); } }));
+  box.querySelectorAll('[data-gharama-futa]').forEach(b => b.addEventListener('click', async () => { if (confirm('Futa gharama hii?')) { await salama(() => S.db.futa('ukGharama', b.dataset.gharamaFuta)); baadaye(); } }));
+  const tengeneza = async () => {
+    const r = await hifadhiEvent(); if (!r) return;
+    if (!r.mistari.length) return toast('Ongeza vifaa kwanza');
+    await tengenezaInvoice(r);
+  };
+  const im = box.querySelector('#fInvMpya'); if (im) im.addEventListener('click', tengeneza);
+  const is = box.querySelector('#fInvSasisha'); if (is) is.addEventListener('click', () => { if (confirm('Sasisha invoice kwa vifaa na bei za sasa za event?')) tengeneza(); });
+  const io = box.querySelector('#fInvFungua'); if (io) io.addEventListener('click', () => onyeshaHati(f.invoice, 'invoice'));
+}
+
+async function tengenezaInvoice(e) {
+  const m = mip();
+  const q = hesabuQuote(e, ctx());
+  const zamani = S.invoices.find(x => x.eventId === e.id);
+  const w = S.wateja.find(x => x.id === e.mtejaId) || {};
+  const doc = {
+    eventId: e.id, tarehe: leo(), ilipweKabla: e.matumiziAnza || leo(),
+    mteja: { jina: w.jina || '', simu: w.simu || '', mahali: w.mahali || '', tin: w.tin || '' },
+    event: { jina: e.jina, namba: e.namba, mahali: e.mahali, matumiziAnza: e.matumiziAnza, matumiziMwisho: e.matumiziMwisho },
+    ...q, maelekezo: m.maelekezo || '', imebadilishwa: Date.now(), na: S.db.user.email,
+  };
+  let id, namba;
+  if (zamani) {
+    id = zamani.id; namba = zamani.namba;
+    if (await salama(() => S.db.weka('ukInvoices', id, doc)) === null) return;
+  } else {
+    namba = await salama(() => S.db.nambaIjayo('invoice')); if (namba === null) return;
+    id = await salama(() => S.db.ongeza('ukInvoices', { ...doc, namba, imeundwa: Date.now() }));
+    if (id === null) return;
+  }
+  onyeshaHati({ ...(zamani || {}), ...doc, id, namba }, 'invoice');
 }
 
 // ---------- quotation ----------
@@ -615,32 +745,39 @@ function letterheadHtml() {
   return { html: `<div class="lh" style="background:${esc(rangi)};border-bottom:5px solid ${esc(pambo)}">${lh.logo ? `<img src="${lh.logo}" alt="">` : `<div class="lhName" style="color:${esc(pambo)}">${esc(jina)}</div>`}<div class="lhInfo">${lh.logo ? `<div class="lhTitle" style="color:${esc(pambo)}">${esc(jina.toUpperCase())}</div>` : ''}${info}</div></div>`, pambo, jina, simu, lh };
 }
 
-function onyeshaQuote(q) {
+function onyeshaQuote(q) { onyeshaHati(q, 'quote'); }
+
+function onyeshaHati(q, aina) {
   if (!q) return;
+  const ni = aina === 'invoice';
   const L = letterheadHtml();
-  const nambaQ = `Q-${String(q.namba).padStart(4, '0')}`;
+  const nambaQ = `${ni ? 'INV' : 'Q'}-${String(q.namba).padStart(4, '0')}`;
+  const malipo = ni ? S.malipo.filter(m => m.eventId === q.eventId) : [];
+  const imelipwa = malipo.reduce((a, m) => a + (Number(m.kiasi) || 0), 0);
+  const salio = (Number(q.jumla) || 0) - imelipwa;
   const ev = q.event || {};
   const rows = (q.mistari || []).map((m, i) => `<tr><td>${i + 1}</td><td>${esc(m.jina)}</td><td class="n">${m.idadi}</td><td class="n">${tsh(m.beiSiku).replace('TSh ', '')}</td><td class="n">${q.siku === m.kizidisho ? q.siku : `${q.siku} (×${m.kizidisho})`}</td><td class="n">${m.punguzo ? m.punguzo + '%' : '-'}</td><td class="n">${tsh(m.jumla).replace('TSh ', '')}</td></tr>`).join('');
   const s = sheet(`<div class="qActions"><button class="btn" id="qPrint">Chapisha / PDF</button><button class="ghost" id="qWa">Tuma WhatsApp</button></div>
   <div class="quote" id="quoteDoc">
     ${L.html}
     <div class="qBody">
-      <div class="qHead"><div><h1 style="color:${esc(L.pambo)}">QUOTATION</h1><div class="qNo">${nambaQ} · toleo ${q.toleo}</div></div>
-        <table class="meta"><tr><td>Tarehe</td><td>${esc(tarehe(q.tarehe))}</td></tr><tr><td>Inadumu hadi</td><td>${esc(tarehe(q.validHadi))}</td></tr><tr><td>Event</td><td>#${esc(ev.namba || '')}</td></tr></table></div>
+      <div class="qHead"><div><h1 style="color:${esc(L.pambo)}">${ni ? 'INVOICE' : 'QUOTATION'}</h1><div class="qNo">${nambaQ}${ni ? '' : ' · toleo ' + q.toleo}</div></div>
+        <table class="meta"><tr><td>Tarehe</td><td>${esc(tarehe(q.tarehe))}</td></tr>${ni ? `<tr><td>Ilipwe kabla ya</td><td>${esc(tarehe(q.ilipweKabla))}</td></tr>` : `<tr><td>Inadumu hadi</td><td>${esc(tarehe(q.validHadi))}</td></tr>`}<tr><td>Event</td><td>#${esc(ev.namba || '')}</td></tr></table></div>
       <div class="qParty"><div><small>KWA</small><b>${esc(q.mteja && q.mteja.jina || '-')}</b>${q.mteja && q.mteja.simu ? `<div>${esc(q.mteja.simu)}</div>` : ''}${q.mteja && q.mteja.mahali ? `<div>${esc(q.mteja.mahali)}</div>` : ''}${q.mteja && q.mteja.tin ? `<div>TIN: ${esc(q.mteja.tin)}</div>` : ''}</div>
         <div><small>EVENT</small><b>${esc(ev.jina || '')}</b>${ev.mahali ? `<div>${esc(ev.mahali)}</div>` : ''}<div>${esc(tarehe(ev.matumiziAnza))}${ev.matumiziMwisho && ev.matumiziMwisho !== ev.matumiziAnza ? ' hadi ' + esc(tarehe(ev.matumiziMwisho)) : ''} (siku ${q.siku})</div></div></div>
-      ${q.ujumbe ? `<p class="qMsg">${esc(q.ujumbe)}</p>` : ''}
+      ${!ni && q.ujumbe ? `<p class="qMsg">${esc(q.ujumbe)}</p>` : ''}
       <table class="qTable"><thead><tr><th>#</th><th>Kifaa</th><th class="n">Idadi</th><th class="n">Bei/siku</th><th class="n">Siku</th><th class="n">Punguzo</th><th class="n">Jumla (TSh)</th></tr></thead><tbody>${rows}</tbody></table>
-      <table class="qTot">${q.vatAsilimia ? `<tr><td>Jumla kabla ya VAT</td><td>${tsh(q.kabla)}</td></tr><tr><td>VAT ${q.vatAsilimia}%</td><td>${tsh(q.vat)}</td></tr>` : `<tr><td>VAT</td><td>0%</td></tr>`}<tr class="grand"><td>JUMLA KUU</td><td>${tsh(q.jumla)}</td></tr></table>
-      ${q.masharti ? `<div class="qTerms"><small>MASHARTI YA MALIPO</small><p>${esc(q.masharti)}</p></div>` : ''}
-      <div class="qSign"><div>Imeandaliwa na: ${esc(L.jina)}<span></span></div><div>Mteja amekubali (sahihi na tarehe)<span></span></div></div>
+      <table class="qTot">${q.vatAsilimia ? `<tr><td>Jumla kabla ya VAT</td><td>${tsh(q.kabla)}</td></tr><tr><td>VAT ${q.vatAsilimia}%</td><td>${tsh(q.vat)}</td></tr>` : `<tr><td>VAT</td><td>0%</td></tr>`}<tr class="grand"><td>JUMLA KUU</td><td>${tsh(q.jumla)}</td></tr>${ni ? `${malipo.map(m => `<tr><td>Imelipwa ${esc(tarehe(m.tarehe))} (${esc(m.njia)}${m.efd ? ', EFD ' + esc(m.efd) : ''})</td><td>− ${tsh(m.kiasi)}</td></tr>`).join('')}<tr class="grand"><td>${salio > 0 ? 'SALIO LA KULIPA' : 'IMELIPWA YOTE'}</td><td>${tsh(Math.max(0, salio))}</td></tr>` : ''}</table>
+      ${ni && q.maelekezo ? `<div class="qTerms"><small>JINSI YA KULIPA</small><p>${esc(q.maelekezo).replace(/\n/g, '<br>')}</p></div>` : ''}
+      ${!ni && q.masharti ? `<div class="qTerms"><small>MASHARTI YA MALIPO</small><p>${esc(q.masharti)}</p></div>` : ''}
+      <div class="qSign"><div>Imeandaliwa na: ${esc(L.jina)}<span></span></div><div>${ni ? 'Imepokelewa na mteja (sahihi na tarehe)' : 'Mteja amekubali (sahihi na tarehe)'}<span></span></div></div>
     </div>
   </div>`);
   s.querySelector('#qPrint').addEventListener('click', () => { document.body.classList.add('printQuote'); window.print(); setTimeout(() => document.body.classList.remove('printQuote'), 500); });
   s.querySelector('#qWa').addEventListener('click', () => {
-    const text = `${L.jina}\nQuotation ${nambaQ} (toleo ${q.toleo})\nEvent: ${ev.jina || ''}, ${tarehe(ev.matumiziAnza)}${ev.matumiziMwisho !== ev.matumiziAnza ? ' hadi ' + tarehe(ev.matumiziMwisho) : ''}\n\n` +
+    const text = `${L.jina}\n${ni ? 'Invoice ' + nambaQ : `Quotation ${nambaQ} (toleo ${q.toleo})`}\nEvent: ${ev.jina || ''}, ${tarehe(ev.matumiziAnza)}${ev.matumiziMwisho !== ev.matumiziAnza ? ' hadi ' + tarehe(ev.matumiziMwisho) : ''}\n\n` +
       (q.mistari || []).map(m => `• ${m.jina} × ${m.idadi}: ${tsh(m.jumla)}`).join('\n') +
-      `\n\nJUMLA: ${tsh(q.jumla)}\nInadumu hadi ${tarehe(q.validHadi)}.${q.masharti ? '\n' + q.masharti : ''}${L.simu ? '\n\nSimu: ' + L.simu : ''}`;
+      `\n\nJUMLA: ${tsh(q.jumla)}` + (ni ? `${imelipwa ? '\nImelipwa: ' + tsh(imelipwa) : ''}\nSALIO: ${tsh(Math.max(0, salio))}\nIlipwe kabla ya ${tarehe(q.ilipweKabla)}.${q.maelekezo ? '\n\n' + q.maelekezo : ''}` : `\nInadumu hadi ${tarehe(q.validHadi)}.${q.masharti ? '\n' + q.masharti : ''}`) + `${L.simu ? '\n\nSimu: ' + L.simu : ''}`;
     const no = simuWa(q.mteja && q.mteja.simu);
     window.open(`https://wa.me/${no}?text=${encodeURIComponent(text)}`, '_blank');
   });

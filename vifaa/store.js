@@ -103,7 +103,7 @@ function mfano() {
   const ukSerial = {};
   for (let i = 1; i <= 10; i++) ukSerial['mh' + i] = { kifaaId: 'mh380', namba: 'MH-' + String(i).padStart(2, '0'), stooId: 'stoo1', hali: i === 10 ? 'kibovu' : 'kizima' };
   return {
-    _namba: { event: 2, quote: 0 },
+    _namba: { event: 3, quote: 0, invoice: 1 },
     ukStoo: { stoo1: { jina: 'Stoo kuu' } },
     ukVifaa: {
       mh380: { jina: 'Moving Head 380w', kundi: 'Taa', kundiDogo: 'Moving heads', aina: 'serial', beiSiku: 100000, beiNunua: 693900 },
@@ -117,9 +117,13 @@ function mfano() {
     },
     ukEvents: {
       e1: { namba: 1, jina: 'Harusi ya Lushoto', mtejaId: 'm1', mahali: 'Lushoto', stooId: 'stoo1', hali: 'imethibitishwa', matumiziAnza: ongeza(6), matumiziMwisho: ongeza(9), kupangaAnza: ongeza(5), kupangaMwisho: ongeza(10), mistari: [{ kifaaId: 'mh380', idadi: 4, beiSiku: 100000, punguzo: 0 }, { kifaaId: 'par18', idadi: 8, beiSiku: 15000, punguzo: 0 }] },
+      e0: { namba: 3, jina: 'Mahafali ya Shule ya Soni', mtejaId: 'm2', mahali: 'Soni', stooId: 'stoo1', hali: 'imethibitishwa', matumiziAnza: ongeza(-20), matumiziMwisho: ongeza(-19), kupangaAnza: ongeza(-21), kupangaMwisho: ongeza(-18), mistari: [{ kifaaId: 'mh380', idadi: 6, beiSiku: 100000, punguzo: 0 }, { kifaaId: 'par18', idadi: 12, beiSiku: 15000, punguzo: 0 }] },
       e2: { namba: 2, jina: 'Tamasha la Krismasi', mtejaId: 'm2', mahali: 'Soni', stooId: 'stoo1', hali: 'ulizo', matumiziAnza: ongeza(8), matumiziMwisho: ongeza(8), kupangaAnza: ongeza(8), kupangaMwisho: ongeza(9), mistari: [{ kifaaId: 'mh380', idadi: 6, beiSiku: 100000, punguzo: 10 }, { kifaaId: 'smoke', idadi: 1, beiSiku: 50000, punguzo: 0 }] },
     },
     ukQuotes: {},
+    ukInvoices: { i0: { eventId: 'e0', namba: 1, tarehe: ongeza(-25), ilipweKabla: ongeza(-20), mteja: { jina: 'Kanisa la Soni', simu: '0754 000 222', mahali: 'Soni' }, event: { jina: 'Mahafali ya Shule ya Soni', namba: 3, mahali: 'Soni', matumiziAnza: ongeza(-20), matumiziMwisho: ongeza(-19) }, siku: 2, kizidisho: 1.5, mistari: [{ kifaaId: 'mh380', jina: 'Moving Head 380w', idadi: 6, beiSiku: 100000, punguzo: 0, kizidisho: 1.5, jumla: 900000 }, { kifaaId: 'par18', jina: 'Par LED 18x12', idadi: 12, beiSiku: 15000, punguzo: 0, kizidisho: 1.5, jumla: 270000 }], kabla: 1170000, vatAsilimia: 0, vat: 0, jumla: 1170000, imeundwa: 1 } },
+    ukMalipo: { p1: { eventId: 'e0', kiasi: 600000, njia: 'M-Pesa', tarehe: ongeza(-24), efd: '' }, p2: { eventId: 'e0', kiasi: 400000, njia: 'Taslimu', tarehe: ongeza(-20), efd: '' }, p3: { eventId: 'e1', kiasi: 500000, njia: 'M-Pesa', tarehe: ongeza(-2), efd: '' } },
+    ukGharama: { g1: { eventId: 'e0', aina: 'Usafiri', kiasi: 100000, maelezo: 'Gari la kukodi', tarehe: ongeza(-20) }, g2: { eventId: 'e0', aina: 'Vijana / mafundi', kiasi: 60000, maelezo: '3 × 20,000', tarehe: ongeza(-20) } },
     ukMipangilio: {},
   };
 }
