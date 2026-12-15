@@ -145,3 +145,55 @@ export const VIZIDISHO_MSINGI = [
   { siku: 3, k: 1.75 },
   { siku: 4, k: 2 },
 ];
+
+// ---------- Awamu 4: invoice, malipo, gharama, faida ----------
+
+export const NJIA_MALIPO = ['Taslimu', 'M-Pesa', 'Mixx by Yas', 'Airtel Money', 'HaloPesa', 'Benki'];
+export const AINA_GHARAMA = ['Usafiri', 'Vijana / mafundi', 'Mafuta ya jenereta', 'Chakula', 'Malazi', 'Matengenezo', 'Nyingine'];
+
+// Fedha za event moja: kiasi cha kulipwa ni cha invoice ikiwepo, la sivyo cha event yenyewe
+export function fedhaZaEvent(e, { invoices = [], malipo = [], gharama = [], vifaa, mipangilio }) {
+  const inv = invoices.filter(i => i.eventId === e.id).sort((a, b) => (b.imeundwa || 0) - (a.imeundwa || 0))[0] || null;
+  const q = hesabuQuote(e, { vifaa, mipangilio });
+  const jumla = inv ? Number(inv.jumla) || 0 : q.jumla;
+  const mapatoBilaVat = inv ? Number(inv.kabla) || 0 : q.kabla;
+  const imelipwa = malipo.filter(m => m.eventId === e.id).reduce((a, m) => a + (Number(m.kiasi) || 0), 0);
+  const matumizi = gharama.filter(g => g.eventId === e.id).reduce((a, g) => a + (Number(g.kiasi) || 0), 0);
+  return {
+    invoice: inv,
+    jumla,
+    imelipwa,
+    salio: jumla - imelipwa,
+    asilimia: jumla > 0 ? Math.round(imelipwa / jumla * 100) : 0,
+    gharama: matumizi,
+    faida: mapatoBilaVat - matumizi,
+    faidaAsilimia: mapatoBilaVat > 0 ? Math.round((mapatoBilaVat - matumizi) / mapatoBilaVat * 100) : 0,
+  };
+}
+
+// Idadi ya vifaa halisi vya aina hii (vyote, hata vibovu): vilivyonunuliwa
+export function vipandeVyote(kifaa, serials) {
+  if (kifaa.aina === 'bulk') return Object.values(kifaa.idadi || {}).reduce((a, n) => a + (Number(n) || 0), 0);
+  return serials.filter(s => s.kifaaId === kifaa.id).length;
+}
+
+// Kifaa kimerudisha kiasi gani: sehemu yake kwenye event zilizothibitishwa na kumalizika
+export function mapatoYaKifaa(kifaa, { events, serials, mipangilio, vifaa, hadi }) {
+  let mapato = 0, siku = 0, idadiEvents = 0;
+  for (const e of events) {
+    if (e.hali !== 'imethibitishwa' || !e.matumiziMwisho || e.matumiziMwisho > hadi) continue;
+    const q = hesabuQuote(e, { vifaa, mipangilio });
+    const mist = q.mistari.filter(m => m.kifaaId === kifaa.id);
+    if (!mist.length) continue;
+    idadiEvents++;
+    siku += q.siku;
+    mapato += mist.reduce((a, m) => a + m.jumla, 0);
+  }
+  const vipande = vipandeVyote(kifaa, serials);
+  const gharama = (Number(kifaa.beiNunua) || 0) * vipande;
+  return {
+    mapato, siku, idadiEvents, vipande, gharama,
+    asilimia: gharama > 0 ? Math.round(mapato / gharama * 100) : null,
+    salio: gharama - mapato,
+  };
+}
